@@ -6,3 +6,5 @@ venv/
 .vscode/
 data/output.txt
 data/app.log
+*.prof
+*.out
