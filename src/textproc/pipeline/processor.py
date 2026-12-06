@@ -1,6 +1,9 @@
 """Класс-конвейер для последовательной обработки текста."""
 
+import logging
 from typing import Callable, Iterable, Iterator, List
+
+logger = logging.getLogger("textproc")
 
 
 class TextProcessor:
@@ -9,14 +12,18 @@ class TextProcessor:
     def __init__(self, transformers: Iterable[Callable[[str], str]]) -> None:
         self._transformers: List[Callable[[str], str]] = list(transformers)
 
-    def process(self, text: str, verbose: bool = True) -> str:
+    def process(self, text: str) -> str:
         """Применяет все преобразователи последовательно."""
         current = text
         for transformer in self._transformers:
             name = getattr(transformer, "__name__", "unknown")
             current = transformer(current)
-            if verbose:
-                print(f"Шаг конвейера [{name}]. Промежуточный результат:\n{current}\n" + "-" * 30)
+            logger.debug(
+                "Шаг конвейера [%s]. Промежуточный результат (%d симв.):\n%s",
+                name,
+                len(current),
+                current,
+            )
         return current
 
     def __len__(self) -> int:

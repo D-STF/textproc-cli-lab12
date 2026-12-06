@@ -1,34 +1,25 @@
 """Точка входа CLI-утилиты textproc для обработки и анализа текстовых данных."""
 
 import argparse
+import logging
 import sys
-from datetime import datetime
 from pathlib import Path
 from typing import Callable, List
-
 
 ROOT_DIR = Path(__file__).resolve().parent
 SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from textproc import TextAnalyzer, TextProcessor, __version__  
-from textproc.factories import (  
+from textproc import TextAnalyzer, TextProcessor, __version__, setup_logging
+from textproc.factories import (
     create_prefix_adder,
     create_replacer,
     create_word_filter,
 )
 
 LOG_PATH = ROOT_DIR / "data" / "app.log"
-
-
-def write_log(level: str, message: str) -> None:
-    """Дописывает событие в журнал data/app.log с временной меткой."""
-    LOG_PATH.parent.mkdir(parents=True, exist_ok=True)
-    timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    log_line = f"[{timestamp}] [{level}] {message}\n"
-    with LOG_PATH.open("a", encoding="utf-8") as log_file:
-        log_file.write(log_line)
+logger = logging.getLogger("textproc")
 
 
 def parse_args() -> argparse.Namespace:
@@ -63,7 +54,7 @@ def parse_args() -> argparse.Namespace:
         "-v",
         "--verbose",
         action="store_true",
-        help="Включить подробный вывод промежуточных шагов в консоль.",
+        help="Включить подробный вывод (уровень DEBUG) в консоль.",
     )
     parser.add_argument(
         "--replace",
@@ -96,12 +87,10 @@ def load_data(file_path: Path) -> str:
         raise IsADirectoryError(f"Указанный путь является папкой, а не файлом: {file_path}")
 
     content = file_path.read_text(encoding="utf-8")
-    write_log("INFO", f"Загружен файл: {file_path} ({len(content)} символов)")
+    logger.info("Загружен файл: %s (%d символов)", file_path, len(content))
 
     if not content.strip():
-        msg = f"Предупреждение: входной файл '{file_path}' пустой. Работаем с пустыми данными."
-        print(msg)
-        write_log("WARNING", msg)
+        logger.warning("Входной файл '%s' пустой. Работаем с пустыми данными.", file_path)
 
     return content
 
@@ -110,7 +99,7 @@ def save_data(file_path: Path, content: str) -> None:
     """Создаёт целевую директорию при необходимости и сохраняет текст в файл."""
     file_path.parent.mkdir(parents=True, exist_ok=True)
     file_path.write_text(content, encoding="utf-8")
-    write_log("INFO", f"Результат сохранён в файл: {file_path} ({len(content)} символов)")
+    logger.info("Результат сохранён в файл: %s (%d символов)", file_path, len(content))
 
 
 def build_transformers(args: argparse.Namespace) -> List[Callable[[str], str]]:
@@ -132,21 +121,11 @@ def mode_process(text: str, args: argparse.Namespace) -> str:
     """Режим process: прогоняет текст через конвейер TextProcessor."""
     transformers = build_transformers(args)
     if not transformers:
-        msg = "Предупреждение: фильтры не заданы — возвращаю исходные данные без изменений."
-        print(msg)
-        write_log("WARNING", msg)
+        logger.warning("Фильтры не заданы — возвращаю исходные данные без изменений.")
         return text
 
     processor = TextProcessor(transformers)
-    current = text
-    for step in processor:
-        step_name = getattr(step, "__name__", "unknown")
-        current = step(current)
-        write_log("INFO", f"Применён фильтр [{step_name}], объём текста: {len(current)} символов")
-        if args.verbose:
-            print(f"[VERBOSE] Шаг [{step_name}] -> {len(current)} символов:\n{current}\n" + "-" * 30)
-
-    return current
+    return processor.process(text)
 
 
 def mode_analyze(text: str, args: argparse.Namespace) -> str:
@@ -155,16 +134,12 @@ def mode_analyze(text: str, args: argparse.Namespace) -> str:
     analyzer = TextAnalyzer(text)
 
     if not transformers:
-        msg = "Предупреждение: фильтры не заданы для анализатора."
-        print(msg)
-        write_log("WARNING", msg)
+        logger.warning("Фильтры не заданы для анализатора.")
     else:
         for step in transformers:
             analyzer(step)
             step_name = getattr(step, "__name__", "unknown")
-            write_log("INFO", f"Анализатор применил [{step_name}], длина: {len(analyzer)}")
-            if args.verbose:
-                print(f"[VERBOSE] Применено: {step_name} | Текущая длина: {len(analyzer)}")
+            logger.debug("Анализатор применил [%s], длина: %d", step_name, len(analyzer))
 
     report = (
         f"=== Отчёт TextAnalyzer ===\n"
@@ -174,8 +149,8 @@ def mode_analyze(text: str, args: argparse.Namespace) -> str:
         f"==========================\n"
         f"{analyzer.data}"
     )
-    print(f"История операций: {analyzer.history()}")
-    print(f"Итоговый размер: {len(analyzer)} символов")
+    logger.info("История операций: %s", analyzer.history())
+    logger.info("Итоговый размер: %d символов", len(analyzer))
     return report
 
 
@@ -195,10 +170,9 @@ def mode_stats(text: str, args: argparse.Namespace) -> str:
         f"Уникальных слов: {len(unique_words)}\n"
         f"Средняя длина слова: {avg_word_len:.2f} симв.\n"
     )
+    logger.info("Собрана статистика: символов=%d, слов=%d", len(analyzer), len(words))
+    logger.debug("Первые 50 символов текста: %s", analyzer)
     print(stats_report.strip())
-    write_log("INFO", f"Собрана статистика: символов={len(analyzer)}, слов={len(words)}")
-    if args.verbose:
-        print(f"[VERBOSE] Первые 50 символов текста: {analyzer}")
 
     return stats_report
 
@@ -206,20 +180,24 @@ def mode_stats(text: str, args: argparse.Namespace) -> str:
 def main() -> int:
     """Главная функция управления выполнением CLI-утилиты."""
     args = parse_args()
-    write_log("INFO", f"Запуск textproc-cli v{__version__}")
-    write_log(
-        "INFO",
-        f"Аргументы: input={args.input}, output={args.output}, mode={args.mode}, "
-        f"verbose={args.verbose}, replace={args.replace}, prefix={args.prefix}, "
-        f"min_length={args.min_length}",
+    setup_logging(LOG_PATH, verbose=args.verbose)
+
+    logger.info("Запуск textproc-cli v%s", __version__)
+    logger.debug(
+        "Аргументы: input=%s, output=%s, mode=%s, verbose=%s, replace=%s, prefix=%s, min_length=%s",
+        args.input,
+        args.output,
+        args.mode,
+        args.verbose,
+        args.replace,
+        args.prefix,
+        args.min_length,
     )
 
     try:
         text = load_data(args.input)
     except (FileNotFoundError, IsADirectoryError, PermissionError, UnicodeDecodeError) as exc:
-        err_msg = f"Ошибка чтения файла: {exc}"
-        print(err_msg, file=sys.stderr)
-        write_log("ERROR", err_msg)
+        logger.error("Ошибка чтения файла: %s", exc)
         return 1
 
     if args.mode == "process":
@@ -232,13 +210,10 @@ def main() -> int:
     try:
         save_data(args.output, result)
     except (PermissionError, OSError) as exc:
-        err_msg = f"Ошибка записи выходного файла '{args.output}': {exc}"
-        print(err_msg, file=sys.stderr)
-        write_log("ERROR", err_msg)
+        logger.error("Ошибка записи выходного файла '%s': %s", args.output, exc)
         return 2
 
-    print(f"Готово! Результат сохранён в '{args.output}'.")
-    write_log("INFO", "Успешное завершение работы (код 0)")
+    logger.info("Успешное завершение работы (код 0)")
     return 0
 
 

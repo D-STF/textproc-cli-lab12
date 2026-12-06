@@ -11,7 +11,7 @@ class TestPipeline(unittest.TestCase):
         processor = TextProcessor(steps)
 
         self.assertEqual(len(processor), 2)
-        result = processor.process("Привет мир", verbose=False)
+        result = processor.process("Привет мир")
         self.assertEqual(result, "> Привет Python")
 
     def test_iter_returns_functions(self) -> None:
