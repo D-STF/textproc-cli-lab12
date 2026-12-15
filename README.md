@@ -149,3 +149,31 @@ PYTHONPATH=src python -m unittest discover tests -v
   ```
 
 Подробные таблицы замеров и рекомендации по оптимизации приведены в файле [REPORT_PROFILING.md](REPORT_PROFILING.md).
+
+---
+
+## Тестирование
+
+Модульное тестирование проекта реализовано на базе фреймворка `pytest` (`tests/`):
+* Использованы фикстуры (`@pytest.fixture`, встроенная фикстура `tmp_path`, `caplog`);
+* Применена параметризация тестов (`@pytest.mark.parametrize`);
+* Проверены граничные случаи и обработка исключений (`pytest.raises`).
+
+**Команда запуска тестов:**
+```bash
+pytest tests/ -v
+```
+
+---
+
+## Покрытие кода
+
+Измерение покрытия кода выполняется через библиотеку `coverage`:
+
+```bash
+coverage run --source=src/textproc -m pytest tests/ -v
+coverage report -m
+coverage html
+```
+
+Итоговое покрытие пакета `src/textproc` составляет **99%**. Подробная таблица и разбор непокрытых строк приведены в файле [REPORT_COVERAGE.md](REPORT_COVERAGE.md).
