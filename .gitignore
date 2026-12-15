@@ -8,3 +8,5 @@ data/output.txt
 data/app.log
 *.prof
 *.out
+.coverage
+htmlcov/
